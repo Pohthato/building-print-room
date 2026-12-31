@@ -13,6 +13,7 @@ const text = (t, x, y, size, o = {}) => `<text x="${x.toFixed(2)}" y="${y.toFixe
 const DEF = { building: 'Maple Court', list: '101, Rivera\n102, Okafor\n103, Lindqvist\n104, Nguyen\n201, Haddad\n202, Kowalski & Park\n203, Vacant\n204, Moreau', paper: 'letter', unit: 'in', measured: '',
   sw: '3', sh: '0.75', show: 'both', same: true, invert: false, copies: '1',
   pw: '2.5', ph: '4.75', title: 'Resident parking', prefix: 'M', start: '1', count: '12', digits: '3', valid: 'Valid through Dec 31, 2027', note: 'Hang from mirror, number facing out', color: '#1746d1', hole: true, back: false,
+  vw: '3.8', vh: '5.1', vtitle: 'Visitor parking', vprefix: 'V', vstart: '1', vcount: '8', vdigits: '3', vlines: 'Plate\nFrom\nUntil\nApproved by', vnote: 'Place face up on the dashboard', vcolor: '#b3261e',
   kw: '1.25', kh: '0.75', per: '2', khole: true, dtitle: '', sort: 'name', cols: '2', dark: true, dshow: 'both', codes: {}, logo: '' };
 const KEY = KIT ? 'bpr-kit' : 'bpr';
 let book = { cur: 'Building 1', all: {} }, S = { ...DEF };
@@ -21,7 +22,8 @@ const save = () => { book.all[book.cur] = S; try { localStorage.setItem(KEY, JSO
 load();
 
 const people = () => S.list.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-  const m = l.match(/^([^,\t]*)[,\t](.*)$/); return m ? { unit: m[1].trim(), name: m[2].trim() } : { unit: l, name: '' }; });
+  const uq = t => t.trim().replace(/^"([\s\S]*)"$/, '$1').replace(/""/g, '"').trim();   // spreadsheet quoting
+  const m = l.match(/^("(?:[^"]|"")*"|[^,\t]*)[,\t](.*)$/); return m ? { unit: uq(m[1]), name: uq(m[2]) } : { unit: uq(l), name: '' }; }).filter(p => p.unit || p.name);
 const inches = v => num(v, 1, .01, 5000) / (S.unit === 'mm' ? 25.4 : 1) * 100;
 const scale = () => { const m = parseFloat(S.measured), want = S.unit === 'mm' ? 150 : 6; const k = want / m; return m && k > .8 && k < 1.25 ? k : 1; };
 const svg = (body, bg = '') => { const [w, h, a, b] = PAGE[S.paper]; return `<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${b}" viewBox="0 0 ${w} ${h}">${bg}${body}</svg>`; };
@@ -55,6 +57,9 @@ function table(title, heads, widths, rows) {           // register pages
 const cut = (w, h) => `<rect width="${w}" height="${h}" fill="none" stroke="#999" stroke-width=".6"/>`;
 const cap = (a, r) => { if (a.length > FREE) { r.capped = a.length; return a.slice(0, FREE); } return a; };
 
+const numbers = (pre, start, count, digits) => { const s = Math.round(num(start, 1, 0, 999999)), c = Math.round(num(count, 1, 1, 2000)), d = Math.round(num(digits, 3, 1, 6)); return Array.from({ length: c }, (_, i) => pre + String(s + i).padStart(d, '0')); };
+const paint = v => { const c = /^#[0-9a-f]{6}$/i.test(v) ? v : '#1746d1', l = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return [c, l[0] * .299 + l[1] * .587 + l[2] * .114 > 150 ? '#000' : '#fff']; };
+
 const T = {
   strips: { name: 'Name strips', make() {
     const r = {}, w = inches(S.sw), h = inches(S.sh), n = Math.round(num(S.copies, 1, 1, 20)), fg = S.invert ? '#fff' : '#000';
@@ -66,9 +71,9 @@ const T = {
     Object.assign(r, sheets(q, w, h, ([t, s]) => (S.invert ? `<rect width="${w}" height="${h}"/>` : '') + text(t, w / 2, h / 2 + s * .35, s, { fill: fg }) + cut(w, h)));
     if (small < 6 && items.length) r.warn = 'The longest name makes the lettering very small. Shorten it, or turn off “Same letter size on every strip”.';
     r.count = items.length + ' strips'; return r; } },
-  permits: { name: 'Parking permits', nums() { const s = Math.round(num(S.start, 1, 0, 999999)), c = Math.round(num(S.count, 1, 1, 2000)), d = Math.round(num(S.digits, 3, 1, 6)); return Array.from({ length: c }, (_, i) => S.prefix + String(s + i).padStart(d, '0')); }, make() {
+  permits: { name: 'Parking permits', nums: () => numbers(S.prefix, S.start, S.count, S.digits), make() {
     const r = {}, w = inches(S.pw), h = inches(S.ph), items = cap(this.nums(), r);
-    const c = /^#[0-9a-f]{6}$/i.test(S.color) ? S.color : '#1746d1', lum = [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)), on = lum[0] * .299 + lum[1] * .587 + lum[2] * .114 > 150 ? '#000' : '#fff';
+    const [c, on] = paint(S.color);
     const hr = S.hole ? Math.min(62, w * .24) : 0, top = S.hole ? hr * 2 + 34 : h * .06, iw = w * .86, rest = h - top;
     if (rest < h * .35) { r.error = 'This permit is too short for a mirror hole. Make it taller, or turn the hole off.'; return r; }
     const face = n => { let b = `<rect width="${w}" height="${h}" fill="${c}"/>`;
@@ -80,6 +85,15 @@ const T = {
       return b + text(S.valid, w / 2, y(.79), fit(S.valid, iw, g * .07), { fill: on, wt: 600 }) + text(S.note, w / 2, y(.9), fit(S.note, iw, g * .05), { fill: on, wt: 400 }) + cut(w, h); };
     Object.assign(r, sheets(items, w, h, face, 12, S.back ? face : null)); r.count = items.length + ' permits'; return r; },
     reg() { const r = {}, ns = cap(this.nums(), r); return { file: 'parking-permit-register.csv', title: `${S.building}: parking permits`, heads: ['Permit', 'Unit', 'Resident', 'Vehicle', 'Plate', 'Issued', 'Returned'], widths: [2, 1.4, 3, 3, 2, 2, 2], rows: ns.map(n => [n, '', '', '', '', '', '']) }; } },
+  visitors: { name: 'Visitor passes', nums: () => numbers(S.vprefix, S.vstart, S.vcount, S.vdigits), make() {
+    const r = {}, w = inches(S.vw), h = inches(S.vh), [c, on] = paint(S.vcolor), items = cap(this.nums(), r), iw = w * .88, lines = S.vlines.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 6);
+    const face = n => { let b = `<rect width="${w}" height="${h}" fill="#fff"/><rect width="${w}" height="${h * .22}" fill="${c}"/>` + text(S.vtitle, w / 2, h * .115, fit(S.vtitle, iw, h * .075, 700), { fill: on, wt: 700 }) + text(S.building, w / 2, h * .185, fit(S.building, iw, h * .042, 500), { fill: on, wt: 500 });
+      const s = fit(n, iw, h * .17, 800); b += text(n, w / 2, h * .33 + s * .36, s, { wt: 800 });
+      const top = h * .46, step = h * .44 / Math.max(1, lines.length), sz = Math.min(step * .4, h * .036);
+      lines.forEach((l, i) => { const y = top + step * (i + .8), z = fit(l, w * .4, sz, 500); b += text(l, w * .06, y, z, { at: 'start', wt: 500 }) + `<path d="M${w * .08 + width(l, 500) * z} ${y + 2}H${w * .94}" stroke="#444" stroke-width=".8"/>`; });
+      return b + text(S.vnote, w / 2, h * .965, fit(S.vnote, iw, h * .03, 400), { wt: 400 }) + cut(w, h); };
+    Object.assign(r, sheets(items, w, h, face, 12)); r.count = items.length + ' passes'; return r; },
+    reg() { const ns = cap(this.nums(), {}); return { file: 'visitor-pass-register.csv', title: `${S.building}: visitor passes`, heads: ['Pass', 'Unit visited', 'Plate', 'From', 'Until', 'Approved by'], widths: [1.4, 2, 2, 2, 2, 2.4], rows: ns.map(n => [n, '', '', '', '', '']) }; } },
   keys: { name: 'Key tags', rows(r = {}) { const n = Math.round(num(S.per, 1, 1, 10)), A = 'ACDEFHJKMNPRTUVWXY34679', used = new Set(Object.values(S.codes)); let fresh = false;
       const out = cap(people(), r).flatMap(p => Array.from({ length: n }, (_, i) => { const id = p.unit + '#' + (i + 1);
         if (!Object.hasOwn(S.codes, id)) { let c; do { c = [...crypto.getRandomValues(new Uint32Array(4))].map(v => A[v % A.length]).join(''); } while (used.has(c)); used.add(c); S.codes[id] = c; fresh = true; }
@@ -107,10 +121,11 @@ const F = {                                             // id, label, hint, type
   same: ['Same letter size on every strip', '', 'chk', 1], invert: ['White letters on black', '', 'chk', 1],
   title: ['Heading', '', 'text', 1], pw: ['Permit width', ''], ph: ['Permit height', ''], prefix: ['Letters before number', '', 'text'], digits: ['Digits', '', 'number'], start: ['First number', '', 'number'], count: ['How many', '', 'number'],
   valid: ['Validity line', '', 'text', 1], note: ['Small print', '', 'text', 1], color: ['Color', 'Change it each year so old permits stand out.', 'color', 1], hole: ['Cut-out for the mirror', '', 'chk', 1], back: ['Print the same number on the back', 'Print two-sided, flip on long edge.', 'chk', 1],
+  vtitle: ['Heading', '', 'text', 1], vw: ['Pass width', ''], vh: ['Pass height', ''], vprefix: ['Letters before number', '', 'text'], vdigits: ['Digits', '', 'number'], vstart: ['First number', '', 'number'], vcount: ['How many', '', 'number'], vlines: ['Lines to fill in by hand', 'One per line, up to six.', 'area', 1], vnote: ['Small print', '', 'text', 1], vcolor: ['Color', 'Use a different color from resident permits.', 'color', 1],
   kw: ['Tag width', ''], kh: ['Tag height', ''], per: ['Keys per unit', '', 'number'], khole: ['Mark a hole for the ring', '', 'chk', 1],
   dtitle: ['Heading', 'Leave empty to use the building name.', 'text', 1], sort: ['Order by', '', { name: 'Name', unit: 'Unit' }], cols: ['Columns', '', { 1: 'One', 2: 'Two', 3: 'Three' }], dshow: ['Show', '', { both: 'Names and units', unit: 'Units only' }], dark: ['White letters on black', '', 'chk', 1] };
-const FIELDS = { strips: 'list unit paper sw sh show copies same invert', permits: 'building title unit paper pw ph prefix digits start count valid note color hole back', keys: 'building list unit paper kw kh per khole', directory: 'building list dtitle sort cols dshow paper dark' };
-const SIZES = { sw: 1, sh: 1, pw: 1, ph: 1, kw: 1, kh: 1 };
+const FIELDS = { strips: 'list unit paper sw sh show copies same invert', permits: 'building title unit paper pw ph prefix digits start count valid note color hole back', visitors: 'building vtitle unit paper vw vh vprefix vdigits vstart vcount vlines vnote vcolor', keys: 'building list unit paper kw kh per khole', directory: 'building list dtitle sort cols dshow paper dark' };
+const SIZES = { sw: 1, sh: 1, pw: 1, ph: 1, vw: 1, vh: 1, kw: 1, kh: 1 };
 
 const app = document.getElementById('app'), printBox = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'print' })), pageCss = document.head.appendChild(document.createElement('style'));
 let cur = app?.dataset.tool || 'strips', at = 0, res;

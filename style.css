@@ -16,7 +16,7 @@ header nav{display:flex;flex-wrap:wrap;gap:0 18px}header nav a{color:var(--ink);
 .board a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;color:#fff;text-decoration:none;font-size:clamp(20px,2.7vw,32px);line-height:1.2;padding:9px 0;font-weight:400}
 .board a:hover,.board a:focus-visible{color:#9db8ff}.board small{display:block;font:15px/1.4 Franklin,sans-serif;color:#c6cbce}
 .band{background:var(--wash);padding:46px 0}.sec{padding:46px 0}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}.three p{margin:0}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}.three p{margin:0}.three h2{font-size:19px;margin:0 0 4px}
 .tool{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:34px;align-items:start}
 .panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 14px}.panel .full{grid-column:1/-1}
 label{display:block;font-size:15px;font-weight:600}label em{display:block;font-style:normal;font-weight:400;color:var(--soft);font-size:14px;line-height:1.4}
