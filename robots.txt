@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pohthato.github.io/building-print-room/sitemap.xml
